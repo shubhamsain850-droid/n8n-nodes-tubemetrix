@@ -1,0 +1,180 @@
+{
+  "name": "TubeMetrix \u2014 YouTube comments to Google Sheets",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "manual-trigger",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "videoUrl",
+              "name": "videoUrl",
+              "value": "https://www.youtube.com/watch?v=VIDEO_ID",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set-video-url",
+      "name": "Set Video URL",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        460,
+        300
+      ],
+      "notes": "Replace VIDEO_ID with your video. Tip: swap Manual Trigger for a Schedule/YouTube trigger to run automatically."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://tubemetrix.net/api/v1/comments",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $execution.id }}-{{ $itemIndex }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ url: $json.videoUrl, max_comments: 1000, include_replies: true }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "tubemetrix-comments",
+      "name": "TubeMetrix Comments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        700,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": null,
+          "name": "TubeMetrix API Key \u2014 Header Auth (Name: Authorization, Value: Bearer tmx_live_...)"
+        }
+      },
+      "notes": "Create a Header Auth credential: Name = Authorization, Value = Bearer <your tmx_live_ key from https://tubemetrix.net/api>. Charged by data returned in points (1 point per 10 comments, minimum 10), 0 on empty/error."
+    },
+    {
+      "parameters": {
+        "jsCode": "const res = $input.first().json;\nconst rows = (res.comments || []).map(c => ({ json: {\n  author: c.author || c.author_name || c.channel || '',\n  text: c.text || c.comment_text || c.comment || '',\n  likes: c.likes ?? c.like_count ?? 0,\n  published: c.published_at || c.published || c.time || '',\n  is_reply: Boolean(c.parent_id || c.parent_comment_id || c.is_reply),\n  points_remaining: res.points_remaining, credits_remaining: res.credits_remaining,\n}}));\nreturn rows.length ? rows : [{ json: { author: '', text: 'No comments returned (0 points charged)', likes: 0, published: '', is_reply: false, points_remaining: res.points_remaining, credits_remaining: res.credits_remaining } }];"
+      },
+      "id": "split-comments",
+      "name": "Split Comments",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        940,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Sheet1",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "author": "={{ $json.author }}",
+            "text": "={{ $json.text }}",
+            "likes": "={{ $json.likes }}",
+            "published": "={{ $json.published }}",
+            "is_reply": "={{ $json.is_reply }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "append-to-google-sheets",
+      "name": "Append to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1180,
+        300
+      ],
+      "notes": "Connect your Google account, pick your spreadsheet + sheet, and make sure row 1 has headers: author, text, likes, published, is_reply."
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set Video URL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Video URL": {
+      "main": [
+        [
+          {
+            "node": "TubeMetrix Comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TubeMetrix Comments": {
+      "main": [
+        [
+          {
+            "node": "Split Comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Comments": {
+      "main": [
+        [
+          {
+            "node": "Append to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

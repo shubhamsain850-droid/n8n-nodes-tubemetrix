@@ -1,0 +1,54 @@
+{
+  "name": "n8n-nodes-tubemetrix",
+  "version": "0.1.0",
+  "description": "n8n community node for TubeMetrix: YouTube comments, Community Post comments, live chat replays (Super Chats & Jewels), transcripts and stream earnings audits via prepaid points.",
+  "license": "MIT",
+  "homepage": "https://tubemetrix.net/n8n",
+  "author": {
+    "name": "TubeMetrix",
+    "email": "support@tubemetrix.net"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shubhamsain850-droid/n8n-nodes-tubemetrix.git"
+  },
+  "keywords": [
+    "n8n-community-node-package",
+    "n8n",
+    "youtube",
+    "comments",
+    "live-chat",
+    "super-chat",
+    "transcript",
+    "tubemetrix"
+  ],
+  "main": "index.js",
+  "scripts": {
+    "lint": "node --check nodes/TubeMetrix/TubeMetrix.node.js && node --check credentials/TubeMetrixApi.credentials.js"
+  },
+  "files": [
+    "credentials",
+    "nodes",
+    "index.js",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "credentials": [
+      "credentials/TubeMetrixApi.credentials.js"
+    ],
+    "nodes": [
+      "nodes/TubeMetrix/TubeMetrix.node.js"
+    ]
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  },
+  "bugs": {
+    "url": "https://github.com/shubhamsain850-droid/n8n-nodes-tubemetrix/issues"
+  }
+}

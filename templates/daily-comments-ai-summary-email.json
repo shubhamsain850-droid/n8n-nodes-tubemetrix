@@ -1,0 +1,210 @@
+{
+  "name": "TubeMetrix \u2014 Daily comments AI summary by email",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "every-day-9-am",
+      "name": "Every Day 9 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "videoUrl",
+              "name": "videoUrl",
+              "value": "https://www.youtube.com/watch?v=VIDEO_ID",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set-video-url",
+      "name": "Set Video URL",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        460,
+        300
+      ],
+      "notes": "Replace VIDEO_ID with the video to watch daily."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://tubemetrix.net/api/v1/comments",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $execution.id }}-{{ $itemIndex }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ url: $json.videoUrl, max_comments: 1000, include_replies: true }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "tubemetrix-comments",
+      "name": "TubeMetrix Comments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        700,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": null,
+          "name": "TubeMetrix API Key \u2014 Header Auth (Name: Authorization, Value: Bearer tmx_live_...)"
+        }
+      },
+      "notes": "Create a Header Auth credential: Name = Authorization, Value = Bearer <your tmx_live_ key from https://tubemetrix.net/api>. Charged by data returned in points (1 point per 10 comments, minimum 10), 0 on empty/error."
+    },
+    {
+      "parameters": {
+        "jsCode": "const res = $input.first().json;\nconst text = (res.comments || []).slice(0, 300).map(c => '- ' + (c.author || c.author_name || 'viewer') + ': ' + (c.text || c.comment_text || '')).join('\\n');\nreturn [{ json: { prompt: 'Summarize these YouTube comments: top praise, top complaints, repeated questions, and 3 content ideas.\\n\\n' + text, points_remaining: res.points_remaining, credits_remaining: res.credits_remaining } }];"
+      },
+      "id": "build-ai-prompt",
+      "name": "Build AI Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        940,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "={{ $json.prompt }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ai-summary-(openai)",
+      "name": "AI Summary (OpenAI)",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        1180,
+        300
+      ],
+      "notes": "Connect your OpenAI credential (or swap this node for Claude/Gemini)."
+    },
+    {
+      "parameters": {
+        "fromEmail": "you@example.com",
+        "toEmail": "you@example.com",
+        "subject": "Daily YouTube comments summary",
+        "emailFormat": "text",
+        "text": "={{ $json.message?.content || $json.text || JSON.stringify($json) }}"
+      },
+      "id": "send-email",
+      "name": "Send Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1420,
+        300
+      ],
+      "notes": "Connect your SMTP credential and set from/to emails."
+    }
+  ],
+  "connections": {
+    "Every Day 9 AM": {
+      "main": [
+        [
+          {
+            "node": "Set Video URL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Video URL": {
+      "main": [
+        [
+          {
+            "node": "TubeMetrix Comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TubeMetrix Comments": {
+      "main": [
+        [
+          {
+            "node": "Build AI Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build AI Prompt": {
+      "main": [
+        [
+          {
+            "node": "AI Summary (OpenAI)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Summary (OpenAI)": {
+      "main": [
+        [
+          {
+            "node": "Send Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

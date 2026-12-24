@@ -1,0 +1,159 @@
+{
+  "name": "TubeMetrix \u2014 Stream earnings summary to Telegram",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "manual-trigger",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "streamUrl",
+              "name": "streamUrl",
+              "value": "https://www.youtube.com/live/STREAM_ID",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set-stream-url",
+      "name": "Set Stream URL",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        460,
+        300
+      ],
+      "notes": "Replace STREAM_ID. Tip: use a Schedule trigger after your usual stream end time."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://tubemetrix.net/api/v1/stream-earnings",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $execution.id }}-{{ $itemIndex }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ url: $json.streamUrl }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "tubemetrix-earnings",
+      "name": "TubeMetrix Earnings",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        700,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": null,
+          "name": "TubeMetrix API Key \u2014 Header Auth (Name: Authorization, Value: Bearer tmx_live_...)"
+        }
+      },
+      "notes": "Create a Header Auth credential: Name = Authorization, Value = Bearer <your tmx_live_ key from https://tubemetrix.net/api>. Charged by data returned in points (1 point per 10 comments, minimum 10), 0 on empty/error."
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nconst t = r.totals || {};\nconst lines = [\n  '\ud83d\udcb0 Stream earnings summary',\n  'Super Chats: ' + (t.superchat_count ?? (r.superchats || []).length),\n  'Memberships: ' + (t.membership_count ?? (r.memberships || []).length),\n  'Jewels events: ' + (t.jewels_count ?? (r.jewels || []).length),\n  'Gross (INR): \u20b9' + (t.gross_inr ?? '\u2014'),\n  'Points left: ' + r.points_remaining,\n];\nreturn [{ json: { text: lines.join('\\n') } }];"
+      },
+      "id": "format-summary",
+      "name": "Format Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        940,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.text }}",
+        "additionalFields": {}
+      },
+      "id": "send-telegram-message",
+      "name": "Send Telegram Message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1180,
+        300
+      ],
+      "notes": "Connect your Telegram bot credential and set your chat ID."
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set Stream URL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Stream URL": {
+      "main": [
+        [
+          {
+            "node": "TubeMetrix Earnings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TubeMetrix Earnings": {
+      "main": [
+        [
+          {
+            "node": "Format Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Summary": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

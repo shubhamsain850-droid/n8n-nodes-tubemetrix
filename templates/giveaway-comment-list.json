@@ -1,0 +1,139 @@
+{
+  "name": "TubeMetrix \u2014 Giveaway entrant list from comments",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "manual-trigger",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "videoUrl",
+              "name": "videoUrl",
+              "value": "https://www.youtube.com/watch?v=VIDEO_ID",
+              "type": "string"
+            },
+            {
+              "id": "keyword",
+              "name": "keyword",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set-giveaway-url",
+      "name": "Set Giveaway URL",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        460,
+        300
+      ],
+      "notes": "Set the giveaway video/post URL. Optional: set keyword (e.g. #win) to only count comments containing it. For a Community Post, change the HTTP node URL to /api/v1/community-comments."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://tubemetrix.net/api/v1/comments",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $execution.id }}-{{ $itemIndex }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ url: $json.videoUrl, max_comments: 1000, include_replies: false }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "tubemetrix-comments",
+      "name": "TubeMetrix Comments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        700,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": null,
+          "name": "TubeMetrix API Key \u2014 Header Auth (Name: Authorization, Value: Bearer tmx_live_...)"
+        }
+      },
+      "notes": "Create a Header Auth credential: Name = Authorization, Value = Bearer <your tmx_live_ key from https://tubemetrix.net/api>. Charged by data returned in points (1 point per 10 comments, minimum 10), 0 on empty/error."
+    },
+    {
+      "parameters": {
+        "jsCode": "const res = $input.first().json;\nconst keyword = ($('Set Giveaway URL').first().json.keyword || '').toLowerCase();\nconst seen = new Map();\nfor (const c of res.comments || []) {\n  const author = c.author || c.author_name || c.channel || '';\n  const text = c.text || c.comment_text || '';\n  if (!author) continue;\n  if (keyword && !text.toLowerCase().includes(keyword)) continue;\n  if (!seen.has(author.toLowerCase())) seen.set(author.toLowerCase(), { entrant: author, entry_comment: text, published: c.published_at || c.published || '' });\n}\nconst rows = [...seen.values()].map((r, idx) => ({ json: { ticket: idx + 1, ...r, total_entrants: seen.size, points_remaining: res.points_remaining, credits_remaining: res.credits_remaining } }));\nreturn rows.length ? rows : [{ json: { ticket: 0, entrant: 'No entrants found', entry_comment: '', published: '', total_entrants: 0, points_remaining: res.points_remaining, credits_remaining: res.credits_remaining } }];"
+      },
+      "id": "dedupe-entrants",
+      "name": "Dedupe Entrants",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        940,
+        300
+      ],
+      "notes": "One entry per person (first comment counts). Add a Sheets/CSV node after this, or pick a winner with a random ticket number."
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set Giveaway URL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Giveaway URL": {
+      "main": [
+        [
+          {
+            "node": "TubeMetrix Comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TubeMetrix Comments": {
+      "main": [
+        [
+          {
+            "node": "Dedupe Entrants",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
