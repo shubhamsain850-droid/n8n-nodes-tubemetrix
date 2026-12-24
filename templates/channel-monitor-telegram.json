@@ -1,0 +1,244 @@
+{
+  "name": "TubeMetrix — Channel monitor: new video/stream report to Telegram",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "every-6-hours",
+      "name": "Every 6 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        300
+      ],
+      "notes": "Polling cost: each channel check is a flat 10 points, so every 6 hours = 40 points/day. Hourly would be 240 points/day — only if you really need it."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "channel",
+              "name": "channel",
+              "value": "@YourChannelHandle",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set-channel",
+      "name": "Set Channel",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        460,
+        300
+      ],
+      "notes": "Replace @YourChannelHandle with the channel to watch (handle, channel URL, or UC channel ID)."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://tubemetrix.net/api/v1/channel-latest",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $execution.id }}-{{ $itemIndex }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ channel: $json.channel, max_results: 5 }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "tubemetrix-channel-latest",
+      "name": "TubeMetrix Channel Latest",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        700,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": null,
+          "name": "TubeMetrix API Key — Header Auth (Name: Authorization, Value: Bearer <tmx_live_...>)"
+        }
+      },
+      "notes": "Create a Header Auth credential: Name = Authorization, Value = Bearer <your tmx_live_ key from https://tubemetrix.net/api> (min 10,000 points balance to create a key). Flat 10 points per successful check, 0 on empty/error."
+    },
+    {
+      "parameters": {
+        "jsCode": "const res = $input.first().json;\nconst latest = (res.videos || [])[0];\nif (!latest) return [];\nconst store = $getWorkflowStaticData('global');\nconst seen = store.lastSeenVideoId || null;\nstore.lastSeenVideoId = latest.video_id;\nif (seen === latest.video_id) return []; // nothing new: workflow stops, no report charge\nreturn [{ json: { videoUrl: latest.url, title: latest.title, published_at: latest.published_at, firstRun: !seen, points_remaining: res.points_remaining } }];"
+      },
+      "id": "new-video-check",
+      "name": "New Video Check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        940,
+        300
+      ],
+      "notes": "Remembers the last seen video ID in workflow static data. First run reports the current latest video so you can verify setup; later runs only continue when a NEW video/stream appears."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://tubemetrix.net/api/v1/comments",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $execution.id }}-{{ $itemIndex }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ url: $('New Video Check').first().json.videoUrl, max_comments: 300, include_replies: false }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "tubemetrix-comments",
+      "name": "TubeMetrix Comments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1180,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": null,
+          "name": "TubeMetrix API Key — Header Auth (Name: Authorization, Value: Bearer <tmx_live_...>)"
+        }
+      },
+      "notes": "Report step: 1 point per 10 comments returned, minimum 10 (300 comments = 30 points), 0 on empty/error. For a stream, swap this node URL to /api/v1/stream-earnings (100 points/audit) or /api/v1/live-chat (1 point per 30 messages)."
+    },
+    {
+      "parameters": {
+        "jsCode": "const res = $input.first().json;\nconst v = $('New Video Check').first().json;\nconst s = res.summary || {};\nconst top = (res.comments || []).slice().sort((a,b)=>(b.like_count||b.likes||0)-(a.like_count||a.likes||0))[0];\nconst lines = [\n  '🆕 New video/stream: ' + (v.title || v.videoUrl),\n  v.videoUrl,\n  'Comments so far: ' + (s.comments_returned ?? (res.comments || []).length) + ' · unique commenters: ' + (s.unique_authors ?? '—'),\n  top ? 'Top comment: ' + (top.author || 'viewer') + ': ' + String(top.text || top.comment_text || '').slice(0, 200) : 'No comments yet — check again later.',\n  'Points left: ' + res.points_remaining,\n];\nreturn [{ json: { text: lines.join('\\n') } }];"
+      },
+      "id": "format-report",
+      "name": "Format Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1420,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.text }}",
+        "additionalFields": {}
+      },
+      "id": "send-telegram-message",
+      "name": "Send Telegram Message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1660,
+        300
+      ],
+      "notes": "Connect your Telegram bot credential and set your chat ID. Prefer email/Sheets? Swap this node — the report text is in $json.text."
+    }
+  ],
+  "connections": {
+    "Every 6 Hours": {
+      "main": [
+        [
+          {
+            "node": "Set Channel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Channel": {
+      "main": [
+        [
+          {
+            "node": "TubeMetrix Channel Latest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TubeMetrix Channel Latest": {
+      "main": [
+        [
+          {
+            "node": "New Video Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New Video Check": {
+      "main": [
+        [
+          {
+            "node": "TubeMetrix Comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TubeMetrix Comments": {
+      "main": [
+        [
+          {
+            "node": "Format Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Report": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
