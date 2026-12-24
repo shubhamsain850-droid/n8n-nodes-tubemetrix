@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-tubemetrix",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "n8n community node for TubeMetrix: YouTube comments, Community Post comments, live chat replays (Super Chats & Jewels), transcripts and stream earnings audits via prepaid points.",
   "license": "MIT",
   "homepage": "https://tubemetrix.net/n8n",
@@ -22,28 +22,36 @@
     "transcript",
     "tubemetrix"
   ],
-  "main": "index.js",
   "scripts": {
-    "lint": "node --check nodes/TubeMetrix/TubeMetrix.node.js && node --check credentials/TubeMetrixApi.credentials.js"
+    "build": "n8n-node build",
+    "build:watch": "tsc --watch",
+    "dev": "n8n-node dev",
+    "lint": "n8n-node lint",
+    "lint:fix": "n8n-node lint --fix"
   },
   "files": [
-    "credentials",
-    "nodes",
-    "index.js",
-    "README.md",
-    "LICENSE"
+    "dist"
   ],
   "engines": {
     "node": ">=18"
   },
   "n8n": {
     "n8nNodesApiVersion": 1,
+    "strict": true,
     "credentials": [
-      "credentials/TubeMetrixApi.credentials.js"
+      "dist/credentials/TubeMetrixApi.credentials.js"
     ],
     "nodes": [
-      "nodes/TubeMetrix/TubeMetrix.node.js"
+      "dist/nodes/TubeMetrix/TubeMetrix.node.js"
     ]
+  },
+  "devDependencies": {
+    "@n8n/node-cli": "^1.7.4",
+    "@types/node": "^24.10.1",
+    "eslint": "9.32.0",
+    "n8n-workflow": "^3.7.3",
+    "prettier": "3.6.2",
+    "typescript": "5.9.2"
   },
   "peerDependencies": {
     "n8n-workflow": "*"

@@ -1,0 +1,10 @@
+{
+	"categories": ["Marketing & Content"],
+	"codexVersion": "1.0",
+	"node": "n8n-nodes-tubemetrix.tubeMetrix",
+	"nodeVersion": "1.0",
+	"resources": {
+		"credentialDocumentation": [{ "url": "https://tubemetrix.net/api" }],
+		"primaryDocumentation": [{ "url": "https://tubemetrix.net/n8n" }]
+	}
+}
