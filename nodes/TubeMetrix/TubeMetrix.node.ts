@@ -18,6 +18,7 @@ type Operation =
 	| 'liveChat'
 	| 'transcript'
 	| 'streamEarnings'
+	| 'channelLatest'
 	| 'balance';
 
 interface OperationSpec {
@@ -44,10 +45,30 @@ const OPERATIONS: Record<Operation, OperationSpec> = {
 		path: '/api/v1/stream-earnings',
 		rowsKey: null,
 	},
+	channelLatest: {
+		method: 'POST',
+		path: '/api/v1/channel-latest',
+		rowsKey: 'videos',
+	},
 	balance: { method: 'GET', path: '/api/v1/me', rowsKey: null },
 };
 
 function buildBody(ctx: IExecuteFunctions, operation: Operation, i: number): IDataObject {
+	if (operation === 'channelLatest') {
+		const channel = ctx.getNodeParameter('channel', i) as string;
+		if (!channel || !String(channel).trim()) {
+			throw new NodeOperationError(
+				ctx.getNode(),
+				'TubeMetrix: a YouTube channel @handle, URL or UC channel ID is required for this operation.',
+				{ itemIndex: i },
+			);
+		}
+		return {
+			channel: String(channel).trim(),
+			max_results: ctx.getNodeParameter('maxResults', i) as number,
+			kind: ctx.getNodeParameter('kind', i) as string,
+		};
+	}
 	const url = ctx.getNodeParameter('url', i) as string;
 	if (!url || !String(url).trim()) {
 		throw new NodeOperationError(
@@ -119,7 +140,7 @@ function friendlyError(
 	const hints: Record<number, string> = {
 		401: 'Invalid or revoked API key. Create/check your key at https://tubemetrix.net/api (minimum 10,000 Points balance to create).',
 		402: 'Not enough Points. Top up at https://tubemetrix.net/pricing — Points never expire.',
-		404: 'Video/post not found, private, or comments/chat unavailable. Empty/error results cost 0 Points.',
+		404: 'Video/post/channel not found, private, or comments/chat unavailable. Empty/error results cost 0 Points.',
 		429: 'Rate limit hit (10 requests/min per key). Wait a minute or slow the workflow down.',
 	};
 	const hint = status && hints[status] ? ' ' + hints[status] : '';
@@ -141,7 +162,7 @@ export class TubeMetrix implements INodeType {
 		version: 1,
 		subtitle: '={{$parameter["operation"]}}',
 		description:
-			'Fetch YouTube comments, Community Post comments, live chat replays, transcripts and stream earnings via TubeMetrix prepaid Points (1 credit = 100 points, charged by data returned, minimum 10 points per call, 0 on empty/error).',
+			'Fetch YouTube comments, Community Post comments, live chat replays, transcripts, stream earnings and channel latest videos/streams via TubeMetrix prepaid Points (1 credit = 100 points, charged by data returned, minimum 10 points per call, 0 on empty/error).',
 		defaults: { name: 'TubeMetrix' },
 		inputs: [NodeConnectionTypes.Main],
 		outputs: [NodeConnectionTypes.Main],
@@ -156,6 +177,7 @@ export class TubeMetrix implements INodeType {
 				default: 'comment',
 				options: [
 					{ name: 'Account', value: 'account' },
+					{ name: 'Channel', value: 'channel' },
 					{ name: 'Comment', value: 'comment' },
 					{ name: 'Live Chat', value: 'liveChat' },
 					{ name: 'Transcript', value: 'transcript' },
@@ -228,6 +250,23 @@ export class TubeMetrix implements INodeType {
 				name: 'operation',
 				type: 'options',
 				noDataExpression: true,
+				default: 'channelLatest',
+				displayOptions: { show: { resource: ['channel'] } },
+				options: [
+					{
+						name: 'Get Latest Videos',
+						value: 'channelLatest',
+						action: 'Get latest videos',
+						description:
+							'Latest videos/streams, newest first, for channel monitoring · flat 10 points per check, empty/error = 0 points',
+					},
+				],
+			},
+			{
+				displayName: 'Operation',
+				name: 'operation',
+				type: 'options',
+				noDataExpression: true,
 				default: 'balance',
 				displayOptions: { show: { resource: ['account'] } },
 				options: [
@@ -248,7 +287,41 @@ export class TubeMetrix implements INodeType {
 				placeholder: 'https://www.youtube.com/watch?v=VIDEO_ID',
 				description:
 					'Video, Shorts, live stream or Community Post URL (Community Post operation needs a direct /post/Ugk... URL).',
-				displayOptions: { hide: { operation: ['balance'] } },
+				displayOptions: { hide: { operation: ['balance', 'channelLatest'] } },
+			},
+			{
+				displayName: 'Channel',
+				name: 'channel',
+				type: 'string',
+				default: '',
+				required: true,
+				placeholder: '@YourChannelHandle',
+				description:
+					'YouTube channel @handle, channel URL, or UC channel ID to check for the latest videos/streams',
+				displayOptions: { show: { operation: ['channelLatest'] } },
+			},
+			{
+				displayName: 'Max Results',
+				name: 'maxResults',
+				type: 'number',
+				typeOptions: { minValue: 1, maxValue: 50 },
+				default: 10,
+				description: 'Latest videos/streams to return, newest first (flat 10 points per check)',
+				displayOptions: { show: { operation: ['channelLatest'] } },
+			},
+			{
+				displayName: 'Kind',
+				name: 'kind',
+				type: 'options',
+				default: 'all',
+				description:
+					'All: latest uploads. Streams: stream list only. Videos: uploads feed only. Type/status may be "unknown" when the source cannot tell.',
+				displayOptions: { show: { operation: ['channelLatest'] } },
+				options: [
+					{ name: 'All', value: 'all' },
+					{ name: 'Streams', value: 'streams' },
+					{ name: 'Videos', value: 'videos' },
+				],
 			},
 			{
 				displayName: 'Max Comments',
@@ -323,12 +396,12 @@ export class TubeMetrix implements INodeType {
 						name: 'One Item per Row',
 						value: 'rows',
 						description:
-							'Split comments/messages/segments into separate items (handy for Sheets/DB nodes)',
+							'Split comments/messages/segments/videos into separate items (handy for Sheets/DB nodes)',
 					},
 				],
 				displayOptions: {
 					show: {
-						operation: ['comments', 'communityComments', 'liveChat', 'transcript'],
+						operation: ['comments', 'communityComments', 'liveChat', 'transcript', 'channelLatest'],
 					},
 				},
 			},

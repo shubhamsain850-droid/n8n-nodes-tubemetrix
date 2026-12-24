@@ -1,7 +1,7 @@
 {
   "name": "n8n-nodes-tubemetrix",
-  "version": "0.1.1",
-  "description": "n8n community node for TubeMetrix: YouTube comments, Community Post comments, live chat replays (Super Chats & Jewels), transcripts and stream earnings audits via prepaid points.",
+  "version": "0.2.0",
+  "description": "n8n community node for TubeMetrix: YouTube comments, Community Post comments, live chat replays (Super Chats & Jewels), transcripts, stream earnings audits and channel latest videos/streams monitoring via prepaid points.",
   "license": "MIT",
   "homepage": "https://tubemetrix.net/n8n",
   "author": {
@@ -20,7 +20,8 @@
     "live-chat",
     "super-chat",
     "transcript",
-    "tubemetrix"
+    "tubemetrix",
+    "channel-monitoring"
   ],
   "scripts": {
     "build": "n8n-node build",
